@@ -30,10 +30,10 @@ python3 -m unittest discover -s tests -v
 
 ## 使用上游发布二进制构建 ActivityWatch 镜像
 
-源码拉取或镜像源不可用时，可在联网机器从 [ActivityWatch v0.14.3 Linux x86_64 发布包](https://github.com/ActivityWatch/activitywatch/releases/tag/v0.14.3) 提取 `activitywatch/aw-server-rust/aw-server-rust`，存为部署目录中的 `aw-release/aw-server-rust`。备用 Dockerfile 校验此二进制的 SHA-256。将 `AW_IMAGE=screentimer-aw:v0.14.3-amd64` 写入部署环境。
+源码拉取或镜像源不可用时，可在联网机器从 [ActivityWatch v0.14.3 Linux x86_64 发布包](https://github.com/ActivityWatch/activitywatch/releases/tag/v0.14.3) 提取 `activitywatch/aw-server-rust/aw-server-rust`，存为部署目录中的 `aw-release/aw-server-rust`。备用 Dockerfile 校验此二进制的 SHA-256。将 `AW_IMAGE=screentime-aw:v0.14.3-amd64` 写入部署环境。
 
 ```sh
-docker build -f Dockerfile.aw-release -t screentimer-aw:v0.14.3-amd64 .
+docker build -f Dockerfile.aw-release -t screentime-aw:v0.14.3-amd64 .
 docker compose up -d --no-build activitywatch
 ```
 

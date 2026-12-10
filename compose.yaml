@@ -11,7 +11,7 @@ services:
     volumes:
       - "${SCREENTIME_DATA:-./screenTime}:/data"
   activitywatch:
-    image: "${AW_IMAGE:-screentimer-aw:1638138}"
+    image: "${AW_IMAGE:-screentime-aw:1638138}"
     build:
       context: https://github.com/ActivityWatch/aw-server-rust.git#1638138fb95a689771694fcdb4c9239194af3c4b
       dockerfile: scripts/Dockerfile
