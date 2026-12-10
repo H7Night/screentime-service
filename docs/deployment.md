@@ -1,0 +1,40 @@
+# 部署与首批验收
+
+## 准备
+
+将项目部署到 NAS 上的服务目录。数据目录应与 Git 工作区分开。处理进程与 WebDAV 使用同一 NAS UID/GID，运行目录须由此用户写入。Compose 默认将 ActivityWatch 和可选 WebDAV 绑定到环回地址。浏览器可以通过 SSH 转发或带访问控制的 HTTPS 反代访问 ActivityWatch。Caddy 若运行在容器内，需要加入约定的 Docker 网络后经服务名反代。
+
+```sh
+export SCREENTIME_DATA=/path/to/screenTime
+export PROCESSOR_UID=$(id -u) PROCESSOR_GID=$(id -g)
+mkdir -p "$SCREENTIME_DATA/state/incoming" "$SCREENTIME_DATA/state/receipts"
+docker compose config -q
+docker compose build
+docker compose up -d processor activitywatch
+docker compose logs processor
+```
+
+可先使用本地或离线导入。启用专用 WebDAV 时，根据 `dufs.example.yaml` 创建仅在部署机器可读的 `dufs.local.yaml`，填写设备 ID 和上传凭据。先在挂载目录内建好 `state/incoming/android/<device_id>` 与 `state/receipts/android/<device_id>`，然后执行 `docker compose --profile webdav up -d webdav`。通过 HTTPS 反代提供 `/screenTime/raw/` 与 `/screenTime/receipts/`。先验证该账号能上传到所属设备目录，再验证无法写回执、无法读写其他设备目录。SQLite 保留在 NAS 本地。
+
+## 当前接收格式
+
+先以合成批次验证。Android App 的真实导出目录、字段和完成信号需要用实际样本对照。当前接收目录为 `state/incoming/android/<device_id>/<YYYY>/<MM>/<DD>/<batch_id>/`。WebDAV 使用同样的相对路径放在 `/screenTime/raw/` 下。
+
+先上传负载，再上传 `manifest.json`。清单包含整数 `schema_version: 1`、`platform: android`、与路径一致的 `device_id` 和 `batch_id`，以及 `files` 数组。每条文件记录包含直接文件名 `path`、字节数 `size_bytes` 和 SHA-256 `sha256`。目录禁止符号链接。原始快照作为清单中的普通文件归档。当前清洗读取 `usage-events.jsonl`，每行包含字符串 `package_name`、整数 `timestamp_ms` 和整数 `event_type`，其中 1 和 2 分别表示进入和离开前台。只有证据充分的完整区间会发布。
+
+成功校验后可在 `state/receipts` 或 WebDAV 只读路径看到对应批次 JSON 回执。回执确认原始文件已归档。SQLite、日报/周报 CSV 以及 ActivityWatch 会随后处理。如果 ActivityWatch 数据卷重建，可在停止处理进程后使用相同环境和数据卷运行 `docker compose run --rm processor --republish`，再启动常驻处理进程。
+
+```sh
+python3 -m unittest discover -s tests -v
+```
+
+## 使用上游发布二进制构建 ActivityWatch 镜像
+
+源码拉取或镜像源不可用时，可在联网机器从 [ActivityWatch v0.14.3 Linux x86_64 发布包](https://github.com/ActivityWatch/activitywatch/releases/tag/v0.14.3) 提取 `activitywatch/aw-server-rust/aw-server-rust`，存为部署目录中的 `aw-release/aw-server-rust`。备用 Dockerfile 校验此二进制的 SHA-256。将 `AW_IMAGE=screentimer-aw:v0.14.3-amd64` 写入部署环境。
+
+```sh
+docker build -f Dockerfile.aw-release -t screentimer-aw:v0.14.3-amd64 .
+docker compose up -d --no-build activitywatch
+```
+
+ActivityWatch 默认绑定 NAS 的 `127.0.0.1:5600`。可通过 `ssh -L 5600:127.0.0.1:5600 user@nas` 转发，再打开 `http://localhost:5600/`。

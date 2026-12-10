@@ -1,0 +1,6 @@
+**
+!Dockerfile
+!Dockerfile.aw-release
+!service.py
+!aw-release/
+!aw-release/aw-server-rust

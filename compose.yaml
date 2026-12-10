@@ -1,0 +1,37 @@
+services:
+  processor:
+    build: .
+    restart: unless-stopped
+    user: "${PROCESSOR_UID:-1000}:${PROCESSOR_GID:-1000}"
+    environment:
+      SCREENTIME_ROOT: /data
+      SCREENTIME_TIMEZONE: "${SCREENTIME_TIMEZONE:-Asia/Shanghai}"
+      AW_URL: http://activitywatch:5600
+    command: ["--watch", "30"]
+    volumes:
+      - "${SCREENTIME_DATA:-./screenTime}:/data"
+  activitywatch:
+    image: "${AW_IMAGE:-screentimer-aw:1638138}"
+    build:
+      context: https://github.com/ActivityWatch/aw-server-rust.git#1638138fb95a689771694fcdb4c9239194af3c4b
+      dockerfile: scripts/Dockerfile
+    command: ["aw-server-rust", "--host", "0.0.0.0"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${AW_PORT:-5600}:5600"
+    volumes:
+      - aw-data:/home/aw/.local/share/activitywatch
+  webdav:
+    profiles: ["webdav"]
+    image: sigoden/dufs:v0.47.0
+    user: "${PROCESSOR_UID:-1000}:${PROCESSOR_GID:-1000}"
+    restart: unless-stopped
+    command: ["--config", "/config.yaml"]
+    ports:
+      - "127.0.0.1:${WEBDAV_PORT:-5081}:5000"
+    volumes:
+      - "${SCREENTIME_DATA:-./screenTime}/state/incoming:/data/raw"
+      - "${SCREENTIME_DATA:-./screenTime}/state/receipts:/data/receipts:ro"
+      - "./dufs.local.yaml:/config.yaml:ro"
+volumes:
+  aw-data:
