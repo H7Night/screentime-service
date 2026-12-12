@@ -38,3 +38,15 @@ docker compose up -d --no-build activitywatch
 ```
 
 ActivityWatch 默认绑定 NAS 的 `127.0.0.1:5600`。可通过 `ssh -L 5600:127.0.0.1:5600 user@nas` 转发，再打开 `http://localhost:5600/`。
+
+## 直接提供 LAN HTTPS
+
+如果使用独立入口，准备含 NAS IP SAN 的服务证书及密钥，放入部署目录的 `tls/`，命名为 `leaf.crt` 和 `leaf.key`。也可用 `WEBDAV_TLS_DIR` 指定其他目录。部署变量 `WEBDAV_BIND_IP` 指向 NAS 的 LAN 地址，端口默认 5443。将 CA 公共证书交给客户端，CA 私钥和服务器私钥留在部署环境。
+
+```sh
+docker compose -f compose.yaml -f compose.webdav-tls.yaml --profile webdav up -d processor activitywatch webdav
+python3 webdav_upload.py export.zip --url https://nas-address:5443/screenTime \
+  --user device-account --ca /path/to/ca.crt
+```
+
+为每台设备开立独立账号，并用导出清单中的 `device_id` 配置其路径。上传工具接受 Tracker 的 `bytes` 文件长度字段及兼容字段 `size_bytes`。程序会验证 ZIP 内容，上传清单后等待与原始清单哈希匹配的回执。服务器禁止覆盖时，重传会核对已有文件的 SHA-256。App 设置页也可选用同一 CA 公共证书并手动上传最近一个完整批次。

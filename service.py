@@ -61,6 +61,10 @@ def open_regular(path):
 def parse_manifest(manifest):
     with open_regular(manifest) as stream:
         raw = stream.read(1024 * 1024 + 1)
+    return raw, validate_manifest(raw)
+
+
+def validate_manifest(raw):
     if len(raw) > 1024 * 1024:
         raise BatchError("manifest is too large")
     metadata = json.loads(raw)
@@ -73,13 +77,16 @@ def parse_manifest(manifest):
     for entry in files:
         if not isinstance(entry, dict):
             raise BatchError("invalid file entry")
-        name, size, digest = entry.get("path"), entry.get("size_bytes"), entry.get("sha256")
+        name, size, digest = entry.get("path"), entry.get("size_bytes", entry.get("bytes")), entry.get("sha256")
         if not isinstance(name, str) or not IDENTIFIER.fullmatch(name) or name in seen | {"manifest.json"}:
             raise BatchError("invalid or duplicate manifest filename")
         if type(size) is not int or size < 0 or not isinstance(digest, str) or not HASH.fullmatch(digest):
             raise BatchError("invalid file size or SHA-256")
+        if any(key in entry and (type(entry[key]) is not int or entry[key] != size)
+               for key in ("bytes", "size_bytes")):
+            raise BatchError("conflicting file sizes")
         seen.add(name)
-    return raw, metadata
+    return metadata
 
 
 def archive_batch(root, manifest):
@@ -114,18 +121,19 @@ def archive_batch(root, manifest):
         staging = Path(work)
         for entry in metadata["files"]:
             name = entry["path"]
+            size = entry.get("size_bytes", entry.get("bytes"))
             copied = 0
             digest = hashlib.sha256()
             with open_regular(manifest.parent / name) as source, (staging / name).open("wb") as target:
                 while chunk := source.read(1024 * 1024):
                     copied += len(chunk)
-                    if copied > entry["size_bytes"]:
+                    if copied > size:
                         raise BatchError(f"size mismatch: {name}")
                     digest.update(chunk)
                     target.write(chunk)
                 target.flush()
                 os.fsync(target.fileno())
-            if copied != entry["size_bytes"] or digest.hexdigest() != entry["sha256"].lower():
+            if copied != size or digest.hexdigest() != entry["sha256"].lower():
                 raise BatchError(f"size or SHA-256 mismatch: {name}")
         atomic_write(staging / "manifest.json", raw.decode("utf-8"))
         staging.rename(archive)

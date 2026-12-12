@@ -1,0 +1,8 @@
+services:
+  webdav:
+    ports: !override
+      - "${WEBDAV_BIND_IP:?Set WEBDAV_BIND_IP to the NAS LAN address}:${WEBDAV_TLS_PORT:-5443}:5000"
+    volumes:
+      - "${WEBDAV_TLS_DIR:-./tls}/leaf.crt:/tls/leaf.crt:ro"
+      - "${WEBDAV_TLS_DIR:-./tls}/leaf.key:/tls/leaf.key:ro"
+    command: ["--config", "/config.yaml", "--tls-cert", "/tls/leaf.crt", "--tls-key", "/tls/leaf.key"]
