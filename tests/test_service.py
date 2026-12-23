@@ -46,6 +46,27 @@ class ServiceTest(unittest.TestCase):
         report(self.root, self.db)
         self.assertIn("900", (self.root / "reports/daily/2026-12-10.csv").read_text())
 
+    def test_tracker_bytes_manifest_is_archived_without_rewriting(self):
+        entry = self.metadata["files"][0]
+        entry["bytes"] = entry.pop("size_bytes")
+        self.write_manifest()
+        original = self.manifest.read_bytes()
+        self.assertEqual(scan(self.root, self.db, "Asia/Shanghai"), 0)
+        archived = self.root / "raw/android/phone/2026/12/10/batch"
+        self.assertEqual((archived / "manifest.json").read_bytes(), original)
+        self.assertEqual(self.db.execute("SELECT SUM(duration_ms) FROM sessions").fetchone()[0], 1800000)
+        self.events.write_bytes(b"corrupt")
+        # A fresh archive must still validate the bytes field.
+        import shutil
+        shutil.rmtree(archived)
+        self.assertEqual(scan(self.root, self.db, "Asia/Shanghai"), 1)
+
+    def test_conflicting_size_aliases_are_rejected(self):
+        self.metadata["files"][0]["bytes"] = 0
+        self.write_manifest()
+        with self.assertRaises(BatchError):
+            archive_batch(self.root, self.manifest)
+
     def test_overlapping_batches_do_not_double_count_same_app(self):
         self.assertEqual(scan(self.root, self.db, "Asia/Shanghai"), 0)
         second = self.batch.with_name("batch-next")
